@@ -140,6 +140,7 @@ class RoomAccessRules(object):
         self.module_api.register_spam_checker_callbacks(
             # check_event_for_spam=self.check_event_for_spam,
             user_may_send_3pid_invite=self.user_may_send_3pid_invite,
+            federated_user_may_invite=self.federated_user_may_invite,
         )
 
         self.task_scheduler = api._hs.get_task_scheduler()
@@ -862,6 +863,20 @@ class RoomAccessRules(object):
                 0 if room_creation_preset == "public_chat" else 50
             ),  # Public room allows invite for all whereas other rooms should require mod to invite
         }
+
+    async def federated_user_may_invite(self, event: EventBase) -> Literal["NOT_SPAM"] | Codes:
+        if await self._user_can_bypass_rules(event.sender):
+            return "NOT_SPAM"
+
+        state_events = await self.get_room_state(event.room_id)
+
+        # We need to know the rule to apply when processing the event types below.
+        rule = self._get_rule_from_state(state_events)
+
+        if not await self._on_membership_or_invite(event, rule, state_events):
+            return Codes.FORBIDDEN
+
+        return "NOT_SPAM"
 
     async def user_may_send_3pid_invite(
         self,
