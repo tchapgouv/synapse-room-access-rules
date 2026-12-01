@@ -1196,13 +1196,15 @@ class RoomAccessRules(object):
                 if await self._user_can_bypass_rules(previous_membership.sender):
                     return True
 
-        # Let's ignore rules if the invited user is in the bypass list or an admin
-        if (
-            event.type == EventTypes.Member
-            and event.membership == Membership.INVITE
-            and await self._user_can_bypass_rules(event.state_key)
-        ):
-            return True
+        if event.type == EventTypes.Member and event.membership == Membership.INVITE:
+            # Let's ignore rules if the invited user is in the bypass list or an admin
+            if await self._user_can_bypass_rules(event.state_key):
+                return True
+
+            # People on forbidden domains can't invite other people
+            inviter_domain = UserID.from_string(event.sender).domain
+            if inviter_domain in self.config.domains_forbidden_when_restricted:
+                return False
 
         if rule == AccessRules.RESTRICTED:
             ret = self._on_membership_or_invite_restricted(event)
